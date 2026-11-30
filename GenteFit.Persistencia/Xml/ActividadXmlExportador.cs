@@ -13,9 +13,14 @@ namespace GenteFit.Persistencia.Xml;
 /// </summary>
 public static class ActividadXmlExportador
 {
+    /// <param name="lote">
+    /// Opcional: datos del lote (código, fecha, origen...). Si se indica, se escriben
+    /// como atributos de la etiqueta raíz para que Odoo identifique el fichero.
+    /// </param>
     public static void Exportar(
         IEnumerable<Actividad> actividades,
-        string ruta)
+        string ruta,
+        LoteIntercambio? lote = null)
     {
         ArgumentNullException.ThrowIfNull(actividades);
 
@@ -83,6 +88,9 @@ public static class ActividadXmlExportador
                 )
             )
         );
+
+        // Datos del lote para identificar el fichero en Odoo.
+        lote?.Escribir(documento.Root!, lista.Count);
 
         // Preparamos la carpeta de destino.
         string rutaCompleta = Path.GetFullPath(ruta);

@@ -57,6 +57,11 @@ builder.Services.AddSingleton(sp => new ConfiguracionCentroServicio(
     sp.GetRequiredService<IConfiguration>(),
     sp.GetRequiredService<ILogger<ConfiguracionCentroServicio>>()));
 
+// Intercambio de datos con Odoo (parámetros del lote y ficheros XML).
+builder.Services.AddSingleton(sp => new IntercambioOdooServicio(
+    sp.GetRequiredService<IConfiguration>(),
+    sp.GetRequiredService<ILogger<IntercambioOdooServicio>>()));
+
 var app = builder.Build();
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 ﻿; =============================================================================
-;  Instalador de GenteFit (Producto 3 - FP.059)
+;  Instalador de GenteFit (Productos 3 y 4 - FP.059)
 ;  Se compila con Inno Setup 6 o 7 (https://jrsoftware.org/isinfo.php).
 ;  No lo compiles a mano: ejecuta crear-instalador.cmd, que primero publica la
 ;  aplicación en la carpeta "publicacion" y después genera Salida\setup.exe.
@@ -11,6 +11,8 @@
 ;    4. Escribe appsettings.Production.json con la conexión y el puerto.
 ;    5. Crea la base de datos y el administrador (GenteFit.web.exe --preparar-bd).
 ;    6. Crea los accesos directos y, si se quiere, abre GenteFit al terminar.
+;    7. Producto 4: pide los datos del servidor Odoo, crea la carpeta de intercambio
+;       de lotes XML y copia el módulo de Odoo (carpeta Odoo del repositorio, si existe).
 ; =============================================================================
 
 #define NombreApp     "GenteFit"
@@ -57,14 +59,19 @@ Name: "demo"; Description: "Cargar datos de demostración (usuarios de prueba, a
 [Files]
 Source: "publicacion\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\GenteFit.DemoXml\DatosPrueba\1_actividades_correcto.xml"; DestDir: "{commonappdata}\{#NombreApp}\xml"; DestName: "actividades.xml"; Flags: onlyifdoesntexist
+; Módulo de Odoo (Python) para cargar los lotes XML. Se copia si la carpeta Odoo existe en el repositorio.
+Source: "..\Odoo\*"; DestDir: "{app}\odoo"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Dirs]
 ; Carpeta de datos con permiso de escritura para los usuarios (configuración del centro).
 Name: "{commonappdata}\{#NombreApp}"; Permissions: users-modify
+; Carpeta de intercambio con Odoo: GenteFit deja aquí los lotes XML y Odoo los recoge.
+Name: "{commonappdata}\{#NombreApp}\intercambio"; Permissions: users-modify
 
 [Icons]
 Name: "{group}\{#NombreApp}"; Filename: "{app}\{#Ejecutable}"; Parameters: "--abrir-navegador"; WorkingDir: "{app}"; Comment: "Abre GenteFit en el navegador"
 Name: "{group}\Reparar la base de datos de {#NombreApp}"; Filename: "{app}\{#Ejecutable}"; Parameters: "--preparar-bd"; WorkingDir: "{app}"; Comment: "Crea o actualiza la base de datos"
+Name: "{group}\Carpeta de intercambio con Odoo"; Filename: "{commonappdata}\{#NombreApp}\intercambio"; Comment: "Lotes XML generados para Odoo"
 Name: "{group}\Desinstalar {#NombreApp}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#NombreApp}"; Filename: "{app}\{#Ejecutable}"; Parameters: "--abrir-navegador"; WorkingDir: "{app}"; Tasks: escritorio
 
@@ -83,6 +90,7 @@ Type: files; Name: "{app}\preparar-bd.log"
 var
   PaginaSql: TInputQueryWizardPage;
   PaginaAdmin: TInputQueryWizardPage;
+  PaginaOdoo: TInputQueryWizardPage;
   InstanciasSql: String;
 
 { ---------- SQL Server ---------- }
@@ -183,6 +191,18 @@ begin
   PaginaAdmin.Add('Email del administrador:', False);
   PaginaAdmin.Add('Contraseña:', True);
   PaginaAdmin.Add('Repite la contraseña:', True);
+
+  PaginaOdoo := CreateInputQueryPage(PaginaAdmin.ID,
+    'Intercambio con Odoo', 'Servidor Odoo al que se envían los lotes XML.',
+    'GenteFit deja los lotes en ' + ExpandConstant('{commonappdata}\{#NombreApp}\intercambio') +
+    ' y el módulo de Odoo los carga. Puedes dejar los valores propuestos y cambiarlos más tarde ' +
+    'en GenteFit (Administración > Odoo). La contraseña de Odoo no se pide aquí.');
+  PaginaOdoo.Add('Dirección del servidor Odoo:', False);
+  PaginaOdoo.Add('Base de datos de Odoo:', False);
+  PaginaOdoo.Add('Usuario de Odoo:', False);
+  PaginaOdoo.Values[0] := 'http://localhost:8069';
+  PaginaOdoo.Values[1] := 'gentefit';
+  PaginaOdoo.Values[2] := 'admin';
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -219,6 +239,16 @@ begin
       MsgBox('La contraseña no puede contener comillas dobles (") ni acabar en barra invertida (\).', mbError, MB_OK);
       Result := False;
     end;
+  end
+  else if CurPageID = PaginaOdoo.ID then
+  begin
+    if (Trim(PaginaOdoo.Values[0]) <> '') and
+       (CompareText(Copy(Trim(PaginaOdoo.Values[0]), 1, 7), 'http://') <> 0) and
+       (CompareText(Copy(Trim(PaginaOdoo.Values[0]), 1, 8), 'https://') <> 0) then
+    begin
+      MsgBox('La dirección de Odoo debe empezar por http:// o https:// (por ejemplo, http://localhost:8069).', mbError, MB_OK);
+      Result := False;
+    end;
   end;
 end;
 
@@ -230,7 +260,11 @@ begin
             Space + 'Servidor: ' + PaginaSql.Values[0] + NewLine +
             Space + 'Base de datos: ' + PaginaSql.Values[1] + NewLine + NewLine +
             'Administrador:' + NewLine + Space + Trim(PaginaAdmin.Values[0]) + NewLine + NewLine +
-            'Dirección de la aplicación:' + NewLine + Space + 'http://localhost:{#Puerto}';
+            'Dirección de la aplicación:' + NewLine + Space + 'http://localhost:{#Puerto}' + NewLine + NewLine +
+            'Intercambio con Odoo:' + NewLine +
+            Space + 'Servidor: ' + Trim(PaginaOdoo.Values[0]) + NewLine +
+            Space + 'Base de datos: ' + Trim(PaginaOdoo.Values[1]) + NewLine +
+            Space + 'Carpeta de lotes: ' + ExpandConstant('{commonappdata}\{#NombreApp}\intercambio');
   if MemoTasksInfo <> '' then
     Result := Result + NewLine + NewLine + MemoTasksInfo;
 end;
@@ -269,6 +303,25 @@ begin
       '{' + #13#10 +
       '  "NombreCentro": "GenteFit",' + #13#10 +
       '  "RutaFuenteXml": "' + Json(ExpandConstant('{commonappdata}\{#NombreApp}\xml\actividades.xml')) + '"' + #13#10 +
+      '}' + #13#10, False);
+end;
+
+{ Parámetros del intercambio con Odoo (solo si aún no hay configuración, para no perder la numeración de los lotes). }
+procedure EscribirConfiguracionIntercambio();
+var
+  Fichero: String;
+begin
+  Fichero := ExpandConstant('{commonappdata}\{#NombreApp}\configuracion-intercambio.json');
+  if not FileExists(Fichero) then
+    SaveStringToFile(Fichero,
+      '{' + #13#10 +
+      '  "CarpetaIntercambio": "' + Json(ExpandConstant('{commonappdata}\{#NombreApp}\intercambio')) + '",' + #13#10 +
+      '  "PrefijoLote": "GF",' + #13#10 +
+      '  "SiguienteNumero": 1,' + #13#10 +
+      '  "OdooUrl": "' + Json(Trim(PaginaOdoo.Values[0])) + '",' + #13#10 +
+      '  "OdooBaseDatos": "' + Json(Trim(PaginaOdoo.Values[1])) + '",' + #13#10 +
+      '  "OdooUsuario": "' + Json(Trim(PaginaOdoo.Values[2])) + '",' + #13#10 +
+      '  "OdooModelo": "gentefit.actividad"' + #13#10 +
       '}' + #13#10, False);
 end;
 
@@ -317,6 +370,7 @@ begin
   begin
     EscribirConfiguracion();
     EscribirConfiguracionCentro();
+    EscribirConfiguracionIntercambio();
     PrepararBaseDatos();
   end;
 end;

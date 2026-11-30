@@ -15,6 +15,7 @@ public class PermisosRolesTests
         { typeof(AdminController),         new[] { "ADMIN" } },
         { typeof(InformesController),      new[] { "ADMIN" } },
         { typeof(ConfiguracionController), new[] { "ADMIN" } },
+        { typeof(IntercambioController),   new[] { "ADMIN" } },
         { typeof(SalasController),         new[] { "ENCARGADO", "ADMIN" } },
         { typeof(ActividadesController),   new[] { "ENCARGADO", "ADMIN" } },
         { typeof(ClienteController),       new[] { "CLIENTE" } }
@@ -36,7 +37,7 @@ public class PermisosRolesTests
     [InlineData(Rol.MONITOR)]
     public void Administracion_NoEsAccesibleParaOtrosRoles(Rol rol)
     {
-        foreach (Type controlador in new[] { typeof(AdminController), typeof(InformesController), typeof(ConfiguracionController) })
+        foreach (Type controlador in new[] { typeof(AdminController), typeof(InformesController), typeof(ConfiguracionController), typeof(IntercambioController) })
             Assert.DoesNotContain(rol.ToString(), RolesPermitidos(controlador));
     }
 
@@ -49,7 +50,7 @@ public class PermisosRolesTests
     [Fact]
     public void Administracion_NingunaAccionPermiteAnonimos()
     {
-        foreach (Type controlador in new[] { typeof(AdminController), typeof(InformesController), typeof(ConfiguracionController) })
+        foreach (Type controlador in new[] { typeof(AdminController), typeof(InformesController), typeof(ConfiguracionController), typeof(IntercambioController) })
         {
             Assert.Null(controlador.GetCustomAttribute<AllowAnonymousAttribute>());
 
@@ -64,9 +65,9 @@ public class PermisosRolesTests
     [Fact]
     public void Administracion_LasAccionesQueModificanExigenPostYTokenAntifalsificacion()
     {
-        string[] acciones = { "CrearUsuario", "EditarUsuario", "Desactivar", "Activar", "RestablecerContrasena", "ImportarXml" };
+        string[] acciones = { "CrearUsuario", "EditarUsuario", "Desactivar", "Activar", "RestablecerContrasena", "ImportarXml", "Guardar", "Generar" };
 
-        var metodos = new[] { typeof(AdminController), typeof(ConfiguracionController) }
+        var metodos = new[] { typeof(AdminController), typeof(ConfiguracionController), typeof(IntercambioController) }
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             .Where(m => acciones.Contains(m.Name) && m.GetCustomAttribute<HttpPostAttribute>() != null)
             .ToList();

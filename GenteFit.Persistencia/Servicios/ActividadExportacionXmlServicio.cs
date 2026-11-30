@@ -22,12 +22,13 @@ public class ActividadExportacionXmlServicio
     /// Obtiene las actividades de la base de datos
     /// y las exporta a un archivo XML.
     /// Devuelve el número de actividades exportadas.
+    /// Si se indica un lote, sus datos se escriben en la etiqueta raíz.
     /// </summary>
-    public int Exportar(string ruta)
+    public int Exportar(string ruta, LoteIntercambio? lote = null)
     {
         var actividades = _repositorio.ObtenerTodas();
 
-        ActividadXmlExportador.Exportar(actividades, ruta);
+        ActividadXmlExportador.Exportar(actividades, ruta, lote);
 
         return actividades.Count;
     }
