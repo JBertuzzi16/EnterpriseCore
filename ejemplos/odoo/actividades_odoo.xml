@@ -1,0 +1,75 @@
+<?xml version='1.0' encoding='utf-8'?>
+<gentefit version="1.0">
+  <actividades>
+    <actividad id="1">
+      <nombre>AquaGym</nombre>
+      <descripcion>Modalidad de acondicionamiento físico que traslada los ejercicios del aeróbic tradicional a la piscina</descripcion>
+      <intensidad>BAJA</intensidad>
+      <duracion>45</duracion>
+      <activa>true</activa>
+    </actividad>
+    <actividad id="2">
+      <nombre>Zumba</nombre>
+      <descripcion>Baile Intenso</descripcion>
+      <intensidad>ALTA</intensidad>
+      <duracion>45</duracion>
+      <activa>true</activa>
+    </actividad>
+    <actividad id="3">
+      <nombre>DEMO - Yoga suave</nombre>
+      <descripcion>Relajación, movilidad y equilibrio.</descripcion>
+      <intensidad>BAJA</intensidad>
+      <duracion>60</duracion>
+      <activa>true</activa>
+    </actividad>
+    <actividad id="4">
+      <nombre>DEMO - Zumba</nombre>
+      <descripcion>Baile y ejercicio cardiovascular.</descripcion>
+      <intensidad>ALTA</intensidad>
+      <duracion>60</duracion>
+      <activa>true</activa>
+    </actividad>
+    <actividad id="5">
+      <nombre>DEMO - Pilates</nombre>
+      <descripcion>Fortalecimiento y control postural.</descripcion>
+      <intensidad>MEDIA</intensidad>
+      <duracion>60</duracion>
+      <activa>true</activa>
+    </actividad>
+    <actividad id="6">
+      <nombre>DEMO - Yoga</nombre>
+      <descripcion>Flexibilidad, respiración y relajación.</descripcion>
+      <intensidad>BAJA</intensidad>
+      <duracion>60</duracion>
+      <activa>true</activa>
+    </actividad>
+    <actividad id="7">
+      <nombre>DEMO - Spinning</nombre>
+      <descripcion>Ciclo indoor por intervalos.</descripcion>
+      <intensidad>ALTA</intensidad>
+      <duracion>45</duracion>
+      <activa>true</activa>
+    </actividad>
+    <actividad id="8">
+      <nombre>DEMO - Body Pump</nombre>
+      <descripcion>Tonificación con barra y discos.</descripcion>
+      <intensidad>ALTA</intensidad>
+      <duracion>55</duracion>
+      <activa>true</activa>
+    </actividad>
+    <actividad id="9">
+      <nombre>DEMO - Pilates suelo</nombre>
+      <descripcion>Control postural y core.</descripcion>
+      <intensidad>MEDIA</intensidad>
+      <duracion>50</duracion>
+      <activa>true</activa>
+    </actividad>
+    <actividad id="10">
+      <nombre>DEMO - Zumba</nombre>
+      <descripcion>Baile y cardio.</descripcion>
+      <intensidad>MEDIA</intensidad>
+      <duracion>50</duracion>
+      <activa>true</activa>
+    </actividad>
+  </actividades>
+</gentefit>
