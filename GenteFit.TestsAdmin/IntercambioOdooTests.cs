@@ -317,6 +317,175 @@ public class IntercambioOdooIntegracionTests : BaseDatosPrueba, IDisposable
         Assert.StartsWith(Path.Combine(_carpeta, "odoo"), resultado.Ruta);
     }
 
+    // El lote cumple las reglas del lector del módulo de Odoo (odoo_addons/gentefit_intercambio/lector_xml.py):
+    // raíz <gentefit> con <actividades>, id entero positivo y único, nombre, intensidad BAJA/MEDIA/ALTA,
+    // duración entera positiva y activa true/false.
+    [Fact]
+    public void GenerarLote_CumpleElFormatoQueEsperaElModuloDeOdoo()
+    {
+        ResultadoLote resultado = _servicio.GenerarLote(Repositorio(), null, Fecha);
+
+        XElement raiz = XDocument.Load(resultado.Ruta).Root!;
+        Assert.Equal("gentefit", raiz.Name.LocalName);
+        XElement grupo = raiz.Element("actividades")!;
+        Assert.NotNull(grupo);
+
+        var ids = new HashSet<int>();
+        foreach (XElement a in grupo.Elements("actividad"))
+        {
+            Assert.True(int.TryParse((string?)a.Attribute("id"), out int id) && id > 0);
+            Assert.True(ids.Add(id));
+            Assert.False(string.IsNullOrWhiteSpace(a.Element("nombre")?.Value));
+            Assert.Contains(a.Element("intensidad")?.Value, new[] { "BAJA", "MEDIA", "ALTA" });
+            Assert.True(int.TryParse(a.Element("duracion")?.Value, out int duracion) && duracion > 0);
+            Assert.Contains(a.Element("activa")?.Value, new[] { "true", "false" });
+        }
+        Assert.Equal(3, ids.Count);
+    }
+
+    public new void Dispose()
+    {
+        if (Directory.Exists(_carpeta))
+            Directory.Delete(_carpeta, recursive: true);
+        base.Dispose();
+    }
+}
+
+// Intercambio inverso: XML exportado por Odoo (exportador.py) -> carpeta "recibidos" -> base de datos de GenteFit.
+public class IntercambioDesdeOdooTests : BaseDatosPrueba, IDisposable
+{
+    private static readonly DateTime Fecha = new(2026, 12, 2, 12, 0, 0);
+
+    private readonly string _carpeta = Path.Combine(Path.GetTempPath(), "GenteFitDesdeOdoo_" + Guid.NewGuid().ToString("N"));
+    private readonly IntercambioOdooServicio _servicio;
+    private readonly Actividad _pilates;
+    private readonly Actividad _spinning;
+
+    public IntercambioDesdeOdooTests()
+    {
+        _pilates = new Actividad { Nombre = "Pilates", Descripcion = "Suelo", Intensidad = NivelIntensidad.MEDIA, DuracionMinutos = 50 };
+        _spinning = new Actividad { Nombre = "Spinning", Descripcion = "Ciclo indoor", Intensidad = NivelIntensidad.ALTA, DuracionMinutos = 45 };
+        Contexto.Actividades.AddRange(_pilates, _spinning);
+        Contexto.SaveChanges();
+
+        _servicio = new IntercambioOdooServicio(_carpeta, NullLogger<IntercambioOdooServicio>.Instance);
+    }
+
+    private ActividadRepositorio Repositorio() => new(ContextoNuevo());
+
+    private string Recibidos => Path.Combine(_carpeta, "intercambio", "recibidos");
+
+    // Escribe un fichero con el mismo formato que genera exportador.py en Odoo.
+    private void DejarFicheroDeOdoo(string nombre, string actividades)
+    {
+        Directory.CreateDirectory(Recibidos);
+        File.WriteAllText(Path.Combine(Recibidos, nombre),
+            "<?xml version='1.0' encoding='utf-8'?>\n<gentefit version=\"1.0\">\n  <actividades>\n" + actividades + "  </actividades>\n</gentefit>");
+    }
+
+    private static string XmlActividad(int id, string nombre, string descripcion, string intensidad, int duracion, bool activa) =>
+        $"    <actividad id=\"{id}\">\n      <nombre>{nombre}</nombre>\n      <descripcion>{descripcion}</descripcion>\n" +
+        $"      <intensidad>{intensidad}</intensidad>\n      <duracion>{duracion}</duracion>\n      <activa>{(activa ? "true" : "false")}</activa>\n    </actividad>\n";
+
+    [Fact]
+    public void ImportarRecibido_ActualizaPorIdDeGenteFit()
+    {
+        DejarFicheroDeOdoo("actividades_odoo.xml",
+            XmlActividad(_pilates.Id, "Pilates", "Suelo y core", "ALTA", 55, true) +
+            XmlActividad(_spinning.Id, "Spinning", "Ciclo indoor", "ALTA", 45, true) +
+            XmlActividad(9999, "Boxeo", "No está en GenteFit", "ALTA", 60, true));
+
+        ResultadoImportacionOdoo r = _servicio.ImportarRecibido(Repositorio(), "actividades_odoo.xml", Fecha);
+
+        Assert.False(r.HayError);
+        Assert.Equal(3, r.Leidas);
+        Assert.Equal(new[] { "Pilates" }, r.Actualizadas);
+        Assert.Equal(1, r.SinCambios);
+        Assert.Single(r.Omitidas, o => o.Contains("9999"));
+
+        Actividad pilates = ContextoNuevo().Actividades.Single(a => a.Id == _pilates.Id);
+        Assert.Equal(55, pilates.DuracionMinutos);
+        Assert.Equal(NivelIntensidad.ALTA, pilates.Intensidad);
+        Assert.Equal("Suelo y core", pilates.Descripcion);
+        Assert.Equal(2, ContextoNuevo().Actividades.Count());
+    }
+
+    [Fact]
+    public void ImportarRecibido_ActividadArchivadaEnOdoo_SeDesactiva()
+    {
+        DejarFicheroDeOdoo("archivada.xml", XmlActividad(_spinning.Id, "Spinning", "Ciclo indoor", "ALTA", 45, false));
+
+        ResultadoImportacionOdoo r = _servicio.ImportarRecibido(Repositorio(), "archivada.xml", Fecha);
+
+        Assert.Equal(new[] { "Spinning" }, r.Actualizadas);
+        Assert.False(ContextoNuevo().Actividades.Single(a => a.Id == _spinning.Id).Activa);
+    }
+
+    [Fact]
+    public void ImportarRecibido_SinDescripcion_ConservaLaDeGenteFit()
+    {
+        DejarFicheroDeOdoo("sin-descripcion.xml", XmlActividad(_pilates.Id, "Pilates", "", "MEDIA", 60, true));
+
+        _servicio.ImportarRecibido(Repositorio(), "sin-descripcion.xml", Fecha);
+
+        Actividad pilates = ContextoNuevo().Actividades.Single(a => a.Id == _pilates.Id);
+        Assert.Equal("Suelo", pilates.Descripcion);
+        Assert.Equal(60, pilates.DuracionMinutos);
+    }
+
+    [Fact]
+    public void ImportarRecibido_MueveElFicheroAProcesados()
+    {
+        DejarFicheroDeOdoo("actividades_odoo.xml", XmlActividad(_pilates.Id, "Pilates", "Suelo", "MEDIA", 50, true));
+
+        ResultadoImportacionOdoo r = _servicio.ImportarRecibido(Repositorio(), "actividades_odoo.xml", Fecha);
+
+        Assert.Equal(Path.Combine(Recibidos, "procesados", "actividades_odoo_20261202-120000.xml"), r.MovidoA);
+        Assert.True(File.Exists(r.MovidoA));
+        Assert.Empty(_servicio.ListarRecibidos());
+    }
+
+    [Fact]
+    public void ImportarRecibido_XmlMalFormado_NoTocaNadaNiMueveElFichero()
+    {
+        Directory.CreateDirectory(Recibidos);
+        File.WriteAllText(Path.Combine(Recibidos, "roto.xml"), "<gentefit><actividades><actividad id=\"1\">");
+
+        ResultadoImportacionOdoo r = _servicio.ImportarRecibido(Repositorio(), "roto.xml", Fecha);
+
+        Assert.True(r.HayError);
+        Assert.Null(r.MovidoA);
+        Assert.True(File.Exists(Path.Combine(Recibidos, "roto.xml")));
+        Assert.Equal(50, ContextoNuevo().Actividades.Single(a => a.Id == _pilates.Id).DuracionMinutos);
+    }
+
+    [Theory]
+    [InlineData(@"..\configuracion-intercambio.json")]
+    [InlineData(@"..\..\otro.xml")]
+    [InlineData("no-existe.xml")]
+    public void ImportarRecibido_FicheroFueraDeLaCarpeta_SeRechaza(string fichero)
+    {
+        ResultadoImportacionOdoo r = _servicio.ImportarRecibido(Repositorio(), fichero, Fecha);
+
+        Assert.True(r.HayError);
+    }
+
+    // Ida y vuelta: GenteFit genera un lote, Odoo lo devuelve igual y al importarlo no cambia nada.
+    [Fact]
+    public void CicloCompleto_LoteDevueltoSinCambios_NoModificaNada()
+    {
+        ResultadoLote lote = _servicio.GenerarLote(Repositorio(), "Ida", Fecha);
+        Directory.CreateDirectory(Recibidos);
+        File.Copy(lote.Ruta, Path.Combine(Recibidos, "vuelta.xml"));
+
+        ResultadoImportacionOdoo r = _servicio.ImportarRecibido(Repositorio(), "vuelta.xml", Fecha);
+
+        Assert.False(r.HayError);
+        Assert.Empty(r.Actualizadas);
+        Assert.Empty(r.Omitidas);
+        Assert.Equal(2, r.SinCambios);
+    }
+
     public new void Dispose()
     {
         if (Directory.Exists(_carpeta))

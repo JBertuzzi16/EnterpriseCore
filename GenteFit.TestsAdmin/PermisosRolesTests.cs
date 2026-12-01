@@ -65,7 +65,7 @@ public class PermisosRolesTests
     [Fact]
     public void Administracion_LasAccionesQueModificanExigenPostYTokenAntifalsificacion()
     {
-        string[] acciones = { "CrearUsuario", "EditarUsuario", "Desactivar", "Activar", "RestablecerContrasena", "ImportarXml", "Guardar", "Generar" };
+        string[] acciones = { "CrearUsuario", "EditarUsuario", "Desactivar", "Activar", "RestablecerContrasena", "ImportarXml", "Guardar", "Generar", "ImportarRecibido" };
 
         var metodos = new[] { typeof(AdminController), typeof(ConfiguracionController), typeof(IntercambioController) }
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))

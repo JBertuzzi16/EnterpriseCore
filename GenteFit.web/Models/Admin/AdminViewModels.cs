@@ -116,4 +116,7 @@ public class IntercambioViewModel
     public int ActividadesEnBaseDatos { get; set; }
     public bool CarpetaExiste { get; set; }
     public List<LoteGenerado> Lotes { get; set; } = new();
+    public string CarpetaRecibidos { get; set; } = "";
+    public List<FicheroRecibido> Recibidos { get; set; } = new();
+    public ResultadoImportacionOdoo? Importacion { get; set; }
 }

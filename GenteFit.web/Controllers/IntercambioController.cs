@@ -8,7 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace GenteFit.Web.Controllers;
 
 // Intercambio de datos con Odoo: parámetros del lote, conexión con Odoo,
-// generación de los ficheros XML y lista de los lotes ya generados.
+// generación de los ficheros XML, lista de los lotes ya generados
+// e importación de los XML que exporta Odoo (intercambio inverso).
 [Authorize(Roles = nameof(Rol.ADMIN))]
 public class IntercambioController : Controller
 {
@@ -84,6 +85,31 @@ public class IntercambioController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    // Carga en GenteFit un XML exportado desde Odoo (carpeta "recibidos").
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult ImportarRecibido(string fichero)
+    {
+        ResultadoImportacionOdoo resultado;
+        try
+        {
+            resultado = _intercambio.ImportarRecibido(_actividades, fichero, DateTime.Now);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogError(ex, "No se pudo importar {Fichero} desde Odoo.", fichero);
+            resultado = new ResultadoImportacionOdoo
+            {
+                Fichero = fichero,
+                Error = "No se ha podido leer la carpeta de recibidos. Comprueba que existe y que tiene permiso de lectura."
+            };
+        }
+
+        var modelo = CrearModelo(_intercambio.Obtener());
+        modelo.Importacion = resultado;
+        return View(nameof(Index), modelo);
+    }
+
     // Descarga un lote de la carpeta de intercambio (por si hay que cargarlo a mano en Odoo).
     [HttpGet]
     public IActionResult Descargar(string fichero)
@@ -119,7 +145,9 @@ public class IntercambioController : Controller
             ActividadesEnBaseDatos = actividades,
             CarpetaExiste = !string.IsNullOrWhiteSpace(configuracion.CarpetaIntercambio) &&
                             Directory.Exists(configuracion.CarpetaIntercambio.Trim()),
-            Lotes = _intercambio.ListarLotes()
+            Lotes = _intercambio.ListarLotes(),
+            CarpetaRecibidos = _intercambio.CarpetaRecibidos(),
+            Recibidos = _intercambio.ListarRecibidos()
         };
     }
 }

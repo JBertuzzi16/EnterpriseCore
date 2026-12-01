@@ -12,7 +12,8 @@
 ;    5. Crea la base de datos y el administrador (GenteFit.web.exe --preparar-bd).
 ;    6. Crea los accesos directos y, si se quiere, abre GenteFit al terminar.
 ;    7. Producto 4: pide los datos del servidor Odoo, crea la carpeta de intercambio
-;       de lotes XML y copia el módulo de Odoo (carpeta Odoo del repositorio, si existe).
+;       (lotes que van a Odoo y subcarpeta "recibidos" para lo que vuelve de Odoo)
+;       y copia el módulo de Odoo gentefit_intercambio en {app}\odoo_addons.
 ; =============================================================================
 
 #define NombreApp     "GenteFit"
@@ -59,19 +60,23 @@ Name: "demo"; Description: "Cargar datos de demostración (usuarios de prueba, a
 [Files]
 Source: "publicacion\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\GenteFit.DemoXml\DatosPrueba\1_actividades_correcto.xml"; DestDir: "{commonappdata}\{#NombreApp}\xml"; DestName: "actividades.xml"; Flags: onlyifdoesntexist
-; Módulo de Odoo (Python) para cargar los lotes XML. Se copia si la carpeta Odoo existe en el repositorio.
-Source: "..\Odoo\*"; DestDir: "{app}\odoo"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+; Módulo de Odoo (Python) que importa los lotes y exporta las actividades de vuelta.
+; Se instala en {app}\odoo_addons para añadir esa carpeta al addons_path de Odoo.
+Source: "..\odoo_addons\gentefit_intercambio\*"; DestDir: "{app}\odoo_addons\gentefit_intercambio"; Excludes: "__pycache__,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Dirs]
 ; Carpeta de datos con permiso de escritura para los usuarios (configuración del centro).
 Name: "{commonappdata}\{#NombreApp}"; Permissions: users-modify
 ; Carpeta de intercambio con Odoo: GenteFit deja aquí los lotes XML y Odoo los recoge.
 Name: "{commonappdata}\{#NombreApp}\intercambio"; Permissions: users-modify
+; Aquí deja Odoo sus XML (exportador.py) para cargarlos en GenteFit.
+Name: "{commonappdata}\{#NombreApp}\intercambio\recibidos"; Permissions: users-modify
 
 [Icons]
 Name: "{group}\{#NombreApp}"; Filename: "{app}\{#Ejecutable}"; Parameters: "--abrir-navegador"; WorkingDir: "{app}"; Comment: "Abre GenteFit en el navegador"
 Name: "{group}\Reparar la base de datos de {#NombreApp}"; Filename: "{app}\{#Ejecutable}"; Parameters: "--preparar-bd"; WorkingDir: "{app}"; Comment: "Crea o actualiza la base de datos"
 Name: "{group}\Carpeta de intercambio con Odoo"; Filename: "{commonappdata}\{#NombreApp}\intercambio"; Comment: "Lotes XML generados para Odoo"
+Name: "{group}\Módulo de Odoo (gentefit_intercambio)"; Filename: "{app}\odoo_addons"; Comment: "Carpeta para el addons_path de Odoo"
 Name: "{group}\Desinstalar {#NombreApp}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#NombreApp}"; Filename: "{app}\{#Ejecutable}"; Parameters: "--abrir-navegador"; WorkingDir: "{app}"; Tasks: escritorio
 
@@ -195,7 +200,8 @@ begin
   PaginaOdoo := CreateInputQueryPage(PaginaAdmin.ID,
     'Intercambio con Odoo', 'Servidor Odoo al que se envían los lotes XML.',
     'GenteFit deja los lotes en ' + ExpandConstant('{commonappdata}\{#NombreApp}\intercambio') +
-    ' y el módulo de Odoo los carga. Puedes dejar los valores propuestos y cambiarlos más tarde ' +
+    ' y el módulo de Odoo gentefit_intercambio (se copia en ' + ExpandConstant('{app}\odoo_addons') + ') los carga. ' +
+    'Puedes dejar los valores propuestos y cambiarlos más tarde ' +
     'en GenteFit (Administración > Odoo). La contraseña de Odoo no se pide aquí.');
   PaginaOdoo.Add('Dirección del servidor Odoo:', False);
   PaginaOdoo.Add('Base de datos de Odoo:', False);

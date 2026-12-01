@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "Intercambio con Odoo";
     var c = Model.Configuracion;
+    var imp = Model.Importacion;
 }
 
 <div class="gf-encabezado-pagina">
@@ -10,6 +11,42 @@
         <p class="gf-subtitulo">Parámetros del lote, conexión con Odoo y ficheros XML generados</p>
     </div>
 </div>
+
+@if (imp != null)
+{
+    if (imp.HayError)
+    {
+        <div class="gf-aviso gf-aviso-error" role="alert">
+            No se ha importado nada de @imp.Fichero. @imp.Error
+        </div>
+    }
+    else
+    {
+        <div class="gf-aviso @(imp.Actualizadas.Count > 0 ? "gf-aviso-exito" : "gf-aviso-info")" role="status">
+            @imp.Fichero: @imp.Leidas actividad(es) leídas. Actualizadas: @imp.Actualizadas.Count. Sin cambios: @imp.SinCambios. Omitidas: @imp.Omitidas.Count.
+            @if (imp.Actualizadas.Count > 0)
+            {
+                <ul>@foreach (var n in imp.Actualizadas) { <li>@n</li> }</ul>
+            }
+            @if (imp.Omitidas.Count > 0)
+            {
+                <details class="gf-detalles"><summary>Ver omitidas</summary><ul>@foreach (var n in imp.Omitidas) { <li>@n</li> }</ul></details>
+            }
+            @if (imp.MovidoA != null)
+            {
+                <br /><span class="gf-ayuda">El fichero se ha movido a <code>@imp.MovidoA</code>.</span>
+            }
+        </div>
+    }
+
+    if (imp.Avisos.Count > 0)
+    {
+        <div class="gf-aviso gf-aviso-advertencia" role="status">
+            Avisos (@imp.Avisos.Count):
+            <ul>@foreach (var a in imp.Avisos) { <li>@a</li> }</ul>
+        </div>
+    }
+}
 
 <div class="gf-rejilla">
     <section class="gf-bloque" aria-labelledby="titulo-parametros">
@@ -117,6 +154,41 @@
                             <td class="gf-num">@l.Registros</td>
                             <td>@l.Descripcion</td>
                             <td><a class="gf-boton gf-boton-secundario gf-boton-pequeno" asp-action="Descargar" asp-route-fichero="@l.Fichero">Descargar</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <h2 id="titulo-recibidos" style="margin-top:1.6rem">Recibir desde Odoo</h2>
+        <p class="gf-ayuda">
+            El módulo de Odoo deja aquí las actividades que exporta: <code>@Model.CarpetaRecibidos</code>.
+            Al importar, cada actividad se busca por su ID de GenteFit y se actualiza si ha cambiado.
+            Después el fichero pasa a la subcarpeta «procesados».
+        </p>
+        @if (Model.Recibidos.Count == 0)
+        {
+            <p class="gf-tabla-vacia">No hay ficheros de Odoo pendientes de importar.</p>
+        }
+        else
+        {
+            <table class="gf-tabla" aria-labelledby="titulo-recibidos">
+                <thead>
+                    <tr><th>Fichero</th><th>Fecha</th><th class="gf-num">Tamaño</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var f in Model.Recibidos)
+                    {
+                        <tr>
+                            <td>@f.Fichero</td>
+                            <td>@f.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="gf-num">@((f.Bytes / 1024.0).ToString("0.0")) KB</td>
+                            <td>
+                                <form asp-action="ImportarRecibido" method="post">
+                                    <input type="hidden" name="fichero" value="@f.Fichero" />
+                                    <button type="submit" class="gf-boton gf-boton-pequeno">Importar</button>
+                                </form>
+                            </td>
                         </tr>
                     }
                 </tbody>

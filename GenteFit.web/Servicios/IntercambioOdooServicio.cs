@@ -2,9 +2,11 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using GenteFit.Persistencia.Entidades;
 using GenteFit.Persistencia.Repositorios;
 using GenteFit.Persistencia.Servicios;
 using GenteFit.Persistencia.Xml;
+using Microsoft.EntityFrameworkCore;
 
 namespace GenteFit.Web.Servicios;
 
@@ -51,13 +53,33 @@ public record LoteGenerado(string Fichero, string Codigo, DateTime Fecha, int Re
 // Resultado de generar un lote nuevo.
 public record ResultadoLote(string Codigo, string Ruta, int Registros);
 
-// Configuración del intercambio con Odoo y generación de los lotes XML.
-// La configuración se guarda en JSON junto a la del centro (C:\ProgramData\GenteFit por defecto)
-// y los lotes se dejan en la carpeta de intercambio, de donde los recoge el módulo Python de Odoo.
+// Un fichero que Odoo ha dejado en la carpeta de recibidos (intercambio inverso).
+public record FicheroRecibido(string Fichero, DateTime Fecha, long Bytes);
+
+// Resultado de importar en GenteFit un XML exportado desde Odoo.
+public class ResultadoImportacionOdoo
+{
+    public string Fichero { get; set; } = "";
+    public int Leidas { get; set; }
+    public List<string> Actualizadas { get; } = new();
+    public int SinCambios { get; set; }
+    public List<string> Omitidas { get; } = new();
+    public List<string> Avisos { get; } = new();
+    public string? Error { get; set; }
+    public string? MovidoA { get; set; }
+    public bool HayError => Error != null;
+}
+
+// Configuración del intercambio con Odoo, generación de los lotes XML e importación de lo que devuelve Odoo.
+// La configuración se guarda en JSON junto a la del centro (C:\ProgramData\GenteFit por defecto).
+// Los lotes se dejan en la carpeta de intercambio, de donde los carga el módulo de Odoo (importador.py),
+// y lo que exporta Odoo (exportador.py) se deja en la subcarpeta "recibidos" para cargarlo en GenteFit.
 public class IntercambioOdooServicio
 {
     public const string NombreFichero = "configuracion-intercambio.json";
     public const string TipoActividades = "actividades";
+    public const string SubcarpetaRecibidos = "recibidos";
+    public const string SubcarpetaProcesados = "procesados";
 
     private static readonly JsonSerializerOptions OpcionesJson = new() { WriteIndented = true };
 
@@ -189,13 +211,161 @@ public class IntercambioOdooServicio
 
     // Ruta completa de un lote de la carpeta de intercambio, o null si el nombre no es válido.
     // Solo se aceptan nombres de fichero sin carpetas, para que no se pueda leer nada fuera de la carpeta.
-    public string? RutaLote(string? fichero)
+    public string? RutaLote(string? fichero) => RutaEnCarpeta(Obtener().CarpetaIntercambio, fichero);
+
+    // ---------- Intercambio inverso: de Odoo a GenteFit ----------
+
+    // Carpeta donde el módulo de Odoo deja sus XML (exportador.py) para que GenteFit los cargue.
+    public string CarpetaRecibidos() => Path.Combine(Obtener().CarpetaIntercambio, SubcarpetaRecibidos);
+
+    // Ficheros pendientes de importar, del más reciente al más antiguo.
+    public List<FicheroRecibido> ListarRecibidos()
+    {
+        string carpeta = CarpetaRecibidos();
+        var recibidos = new List<FicheroRecibido>();
+
+        if (!Directory.Exists(carpeta))
+            return recibidos;
+
+        try
+        {
+            foreach (string ruta in Directory.EnumerateFiles(carpeta, "*.xml"))
+            {
+                var info = new FileInfo(ruta);
+                recibidos.Add(new FicheroRecibido(info.Name, info.LastWriteTime, info.Length));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogWarning(ex, "No se pudo leer la carpeta de recibidos {Carpeta}.", carpeta);
+        }
+
+        return recibidos.OrderByDescending(f => f.Fecha).ToList();
+    }
+
+    // Carga en GenteFit un XML exportado desde Odoo. Cada actividad se busca por su ID de GenteFit
+    // (atributo id), igual que hace el importador de Odoo con gentefit_id: si ha cambiado algo
+    // se actualiza, si no existe en GenteFit se omite. Al terminar, el fichero pasa a "procesados"
+    // para que no se vuelva a importar. Si el XML no se puede leer, no se toca nada.
+    public ResultadoImportacionOdoo ImportarRecibido(ActividadRepositorio actividades, string? fichero, DateTime fecha)
+    {
+        ArgumentNullException.ThrowIfNull(actividades);
+        var resultado = new ResultadoImportacionOdoo { Fichero = fichero ?? "" };
+
+        string? ruta = RutaEnCarpeta(CarpetaRecibidos(), fichero);
+        if (ruta == null)
+        {
+            resultado.Error = "El fichero no está en la carpeta de recibidos.";
+            return resultado;
+        }
+
+        ResultadoLecturaXml<Actividad> lectura = new ActividadXmlLector().Leer(ruta);
+        resultado.Avisos.AddRange(lectura.Avisos);
+        resultado.Leidas = lectura.Elementos.Count;
+
+        if (lectura.HayError)
+        {
+            resultado.Error = lectura.Error;
+            return resultado;
+        }
+
+        var vistos = new HashSet<int>();
+        foreach (Actividad recibida in lectura.Elementos)
+            Aplicar(actividades, recibida, vistos, resultado);
+
+        resultado.MovidoA = MoverAProcesados(ruta, fecha, resultado);
+        _log.LogInformation("Importado {Fichero} desde Odoo: {Actualizadas} actualizadas, {SinCambios} sin cambios, {Omitidas} omitidas.",
+            resultado.Fichero, resultado.Actualizadas.Count, resultado.SinCambios, resultado.Omitidas.Count);
+        return resultado;
+    }
+
+    private static void Aplicar(ActividadRepositorio actividades, Actividad recibida, HashSet<int> vistos, ResultadoImportacionOdoo resultado)
+    {
+        string nombre = recibida.Nombre.Trim();
+
+        if (recibida.Id <= 0)
+        {
+            resultado.Omitidas.Add($"{nombre} (no lleva el ID de GenteFit)");
+            return;
+        }
+
+        if (!vistos.Add(recibida.Id))
+        {
+            resultado.Omitidas.Add($"{nombre} (el ID {recibida.Id} está repetido en el fichero)");
+            return;
+        }
+
+        Actividad? actual = actividades.ObtenerPorId(recibida.Id);
+        if (actual == null)
+        {
+            resultado.Omitidas.Add($"{nombre} (el ID {recibida.Id} no existe en GenteFit)");
+            return;
+        }
+
+        // Si Odoo no manda descripción, se conserva la de GenteFit (es obligatoria).
+        string descripcion = string.IsNullOrWhiteSpace(recibida.Descripcion) ? actual.Descripcion : recibida.Descripcion.Trim();
+
+        bool cambianDatos = actual.Nombre != nombre || actual.Descripcion != descripcion ||
+                            actual.DuracionMinutos != recibida.DuracionMinutos || actual.Intensidad != recibida.Intensidad;
+        bool cambiaEstado = actual.Activa != recibida.Activa;
+
+        if (!cambianDatos && !cambiaEstado)
+        {
+            resultado.SinCambios++;
+            return;
+        }
+
+        try
+        {
+            if (cambianDatos)
+                actividades.Actualizar(recibida.Id, nombre, descripcion, recibida.DuracionMinutos, recibida.Intensidad);
+
+            if (cambiaEstado)
+            {
+                if (recibida.Activa) actividades.Activar(recibida.Id);
+                else actividades.Desactivar(recibida.Id);
+            }
+
+            resultado.Actualizadas.Add(nombre);
+        }
+        catch (ArgumentException ex)
+        {
+            resultado.Omitidas.Add($"{nombre} ({ex.Message})");
+        }
+        catch (DbUpdateException)
+        {
+            resultado.Omitidas.Add($"{nombre} (no se ha podido guardar)");
+        }
+    }
+
+    private string? MoverAProcesados(string ruta, DateTime fecha, ResultadoImportacionOdoo resultado)
+    {
+        try
+        {
+            string carpeta = Path.Combine(Path.GetDirectoryName(ruta)!, SubcarpetaProcesados);
+            Directory.CreateDirectory(carpeta);
+            string destino = Path.Combine(carpeta,
+                $"{Path.GetFileNameWithoutExtension(ruta)}_{fecha.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.xml");
+            File.Move(ruta, destino, overwrite: true);
+            return destino;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogWarning(ex, "No se pudo mover {Ruta} a procesados.", ruta);
+            resultado.Avisos.Add("Se ha importado, pero el fichero no se ha podido mover a «procesados»: bórralo o muévelo a mano para no importarlo dos veces.");
+            return null;
+        }
+    }
+
+    // Ruta completa de un fichero dentro de una carpeta, o null si el nombre no es válido o no existe.
+    // Solo se aceptan nombres de fichero sin carpetas, para que no se pueda leer nada fuera de la carpeta.
+    private static string? RutaEnCarpeta(string carpeta, string? fichero)
     {
         if (string.IsNullOrWhiteSpace(fichero) || fichero != Path.GetFileName(fichero) ||
             !fichero.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        string ruta = Path.Combine(Obtener().CarpetaIntercambio, fichero);
+        string ruta = Path.Combine(carpeta, fichero);
         return File.Exists(ruta) ? ruta : null;
     }
 
