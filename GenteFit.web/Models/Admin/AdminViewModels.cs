@@ -107,3 +107,16 @@ public class ResultadoImportacionViewModel
     public List<string> Omitidas { get; set; } = new();
     public List<string> Avisos { get; set; } = new();
 }
+
+public class IntercambioViewModel
+{
+    public ConfiguracionIntercambio Configuracion { get; set; } = new();
+    public string RutaFicheroConfiguracion { get; set; } = "";
+    public string SiguienteCodigo { get; set; } = "";
+    public int ActividadesEnBaseDatos { get; set; }
+    public bool CarpetaExiste { get; set; }
+    public List<LoteGenerado> Lotes { get; set; } = new();
+    public string CarpetaRecibidos { get; set; } = "";
+    public List<FicheroRecibido> Recibidos { get; set; } = new();
+    public ResultadoImportacionOdoo? Importacion { get; set; }
+}

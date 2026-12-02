@@ -12,7 +12,7 @@
         controlador == c && (a == null || accion == a) ? "page" : null;
     bool enUsuarios = controlador == "Admin" && accion != "Index";
     // Salas y Actividades ya muestran sus propios mensajes.
-    bool mostrarMensajes = controlador is "Admin" or "Informes" or "Configuracion";
+    bool mostrarMensajes = controlador is "Admin" or "Informes" or "Configuracion" or "Intercambio";
 
     bool esAdmin = User.IsInRole("ADMIN");
 
@@ -83,6 +83,11 @@
                 <a asp-controller="Configuracion" asp-action="Index"
                    class="@Activo("Configuracion")">
                     Configuración
+                </a>
+
+                <a asp-controller="Intercambio" asp-action="Index"
+                   class="@Activo("Intercambio")">
+                    Odoo
                 </a>
             }
 

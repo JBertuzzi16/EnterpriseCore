@@ -1,0 +1,198 @@
+@model IntercambioViewModel
+@{
+    ViewData["Title"] = "Intercambio con Odoo";
+    var c = Model.Configuracion;
+    var imp = Model.Importacion;
+}
+
+<div class="gf-encabezado-pagina">
+    <div>
+        <h1>Intercambio con Odoo</h1>
+        <p class="gf-subtitulo">Parámetros del lote, conexión con Odoo y ficheros XML generados</p>
+    </div>
+</div>
+
+@if (imp != null)
+{
+    if (imp.HayError)
+    {
+        <div class="gf-aviso gf-aviso-error" role="alert">
+            No se ha importado nada de @imp.Fichero. @imp.Error
+        </div>
+    }
+    else
+    {
+        <div class="gf-aviso @(imp.Actualizadas.Count > 0 ? "gf-aviso-exito" : "gf-aviso-info")" role="status">
+            @imp.Fichero: @imp.Leidas actividad(es) leídas. Actualizadas: @imp.Actualizadas.Count. Sin cambios: @imp.SinCambios. Omitidas: @imp.Omitidas.Count.
+            @if (imp.Actualizadas.Count > 0)
+            {
+                <ul>@foreach (var n in imp.Actualizadas) { <li>@n</li> }</ul>
+            }
+            @if (imp.Omitidas.Count > 0)
+            {
+                <details class="gf-detalles"><summary>Ver omitidas</summary><ul>@foreach (var n in imp.Omitidas) { <li>@n</li> }</ul></details>
+            }
+            @if (imp.MovidoA != null)
+            {
+                <br /><span class="gf-ayuda">El fichero se ha movido a <code>@imp.MovidoA</code>.</span>
+            }
+        </div>
+    }
+
+    if (imp.Avisos.Count > 0)
+    {
+        <div class="gf-aviso gf-aviso-advertencia" role="status">
+            Avisos (@imp.Avisos.Count):
+            <ul>@foreach (var a in imp.Avisos) { <li>@a</li> }</ul>
+        </div>
+    }
+}
+
+<div class="gf-rejilla">
+    <section class="gf-bloque" aria-labelledby="titulo-parametros">
+        <h2 id="titulo-parametros">Parámetros del intercambio</h2>
+        <form asp-action="Guardar" method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="gf-aviso gf-aviso-error" role="alert"></div>
+
+            <h3 class="gf-ayuda" style="margin:0 0 .4rem">Identificación del lote</h3>
+            <div class="gf-campos-dobles">
+                <div class="gf-campo-admin">
+                    <label asp-for="Configuracion.PrefijoLote"></label>
+                    <input asp-for="Configuracion.PrefijoLote" maxlength="10" />
+                    <span asp-validation-for="Configuracion.PrefijoLote" class="gf-campo-error"></span>
+                </div>
+                <div class="gf-campo-admin">
+                    <label asp-for="Configuracion.SiguienteNumero"></label>
+                    <input asp-for="Configuracion.SiguienteNumero" type="number" min="1" max="99999" />
+                    <span asp-validation-for="Configuracion.SiguienteNumero" class="gf-campo-error"></span>
+                </div>
+            </div>
+            <p class="gf-ayuda">Próximo lote: <strong>@Model.SiguienteCodigo</strong> (prefijo, año y número).</p>
+
+            <div class="gf-campo-admin">
+                <label asp-for="Configuracion.CarpetaIntercambio"></label>
+                <input asp-for="Configuracion.CarpetaIntercambio" placeholder="C:\ProgramData\GenteFit\intercambio" />
+                <span asp-validation-for="Configuracion.CarpetaIntercambio" class="gf-campo-error"></span>
+                <span class="gf-ayuda">
+                    Aquí se dejan los ficheros XML que recoge el módulo de Odoo.
+                    @if (Model.CarpetaExiste)
+                    {
+                        <span class="gf-etiqueta gf-etiqueta-activa">Disponible</span>
+                    }
+                    else
+                    {
+                        <span class="gf-etiqueta gf-etiqueta-inactiva">Se creará al generar el primer lote</span>
+                    }
+                </span>
+            </div>
+
+            <div class="gf-campo-admin">
+                <label>Datos que se envían</label>
+                <input value="Actividades (@Model.ActividadesEnBaseDatos en la base de datos)" readonly />
+            </div>
+
+            <h3 class="gf-ayuda" style="margin:1rem 0 .4rem">Servidor Odoo de destino</h3>
+            <div class="gf-campo-admin">
+                <label asp-for="Configuracion.OdooUrl"></label>
+                <input asp-for="Configuracion.OdooUrl" placeholder="http://localhost:8069" />
+                <span asp-validation-for="Configuracion.OdooUrl" class="gf-campo-error"></span>
+            </div>
+            <div class="gf-campos-dobles">
+                <div class="gf-campo-admin">
+                    <label asp-for="Configuracion.OdooBaseDatos"></label>
+                    <input asp-for="Configuracion.OdooBaseDatos" />
+                </div>
+                <div class="gf-campo-admin">
+                    <label asp-for="Configuracion.OdooUsuario"></label>
+                    <input asp-for="Configuracion.OdooUsuario" autocomplete="off" />
+                </div>
+            </div>
+            <div class="gf-campo-admin">
+                <label asp-for="Configuracion.OdooModelo"></label>
+                <input asp-for="Configuracion.OdooModelo" placeholder="gentefit.actividad" />
+                <span asp-validation-for="Configuracion.OdooModelo" class="gf-campo-error"></span>
+                <span class="gf-ayuda">Se escribe en cada lote para que el módulo Python sepa dónde cargar los registros. La contraseña de Odoo no se guarda aquí.</span>
+            </div>
+
+            <button type="submit" class="gf-boton">Guardar parámetros</button>
+            <p class="gf-ayuda" style="margin-top:.8rem">Se guarda en: <code>@Model.RutaFicheroConfiguracion</code></p>
+        </form>
+    </section>
+
+    <section class="gf-bloque" aria-labelledby="titulo-generar">
+        <h2 id="titulo-generar">Generar un lote</h2>
+        <p class="gf-ayuda">
+            Se exportan las @Model.ActividadesEnBaseDatos actividades de la base de datos a
+            <code>@IntercambioOdooServicio.NombreFicheroLote(Model.SiguienteCodigo)</code>
+            en la carpeta de intercambio. El código del lote, la fecha y el número de registros van dentro del XML.
+        </p>
+        <form asp-action="Generar" method="post">
+            <div class="gf-campo-admin">
+                <label for="descripcion">Descripción del lote (opcional)</label>
+                <input id="descripcion" name="descripcion" maxlength="150" placeholder="Por ejemplo: catálogo de diciembre" />
+            </div>
+            <button type="submit" class="gf-boton">Generar lote @Model.SiguienteCodigo</button>
+        </form>
+
+        <h2 id="titulo-lotes" style="margin-top:1.6rem">Lotes generados</h2>
+        @if (Model.Lotes.Count == 0)
+        {
+            <p class="gf-tabla-vacia">Todavía no hay lotes en la carpeta de intercambio.</p>
+        }
+        else
+        {
+            <table class="gf-tabla" aria-labelledby="titulo-lotes">
+                <thead>
+                    <tr><th>Lote</th><th>Fecha</th><th class="gf-num">Registros</th><th>Descripción</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Model.Lotes)
+                    {
+                        <tr>
+                            <td><strong>@l.Codigo</strong></td>
+                            <td>@l.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="gf-num">@l.Registros</td>
+                            <td>@l.Descripcion</td>
+                            <td><a class="gf-boton gf-boton-secundario gf-boton-pequeno" asp-action="Descargar" asp-route-fichero="@l.Fichero">Descargar</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <h2 id="titulo-recibidos" style="margin-top:1.6rem">Recibir desde Odoo</h2>
+        <p class="gf-ayuda">
+            El módulo de Odoo deja aquí las actividades que exporta: <code>@Model.CarpetaRecibidos</code>.
+            Al importar, cada actividad se busca por su ID de GenteFit y se actualiza si ha cambiado.
+            Después el fichero pasa a la subcarpeta «procesados».
+        </p>
+        @if (Model.Recibidos.Count == 0)
+        {
+            <p class="gf-tabla-vacia">No hay ficheros de Odoo pendientes de importar.</p>
+        }
+        else
+        {
+            <table class="gf-tabla" aria-labelledby="titulo-recibidos">
+                <thead>
+                    <tr><th>Fichero</th><th>Fecha</th><th class="gf-num">Tamaño</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var f in Model.Recibidos)
+                    {
+                        <tr>
+                            <td>@f.Fichero</td>
+                            <td>@f.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="gf-num">@((f.Bytes / 1024.0).ToString("0.0")) KB</td>
+                            <td>
+                                <form asp-action="ImportarRecibido" method="post">
+                                    <input type="hidden" name="fichero" value="@f.Fichero" />
+                                    <button type="submit" class="gf-boton gf-boton-pequeno">Importar</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+</div>
