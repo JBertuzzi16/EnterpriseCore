@@ -200,7 +200,7 @@ begin
   PaginaOdoo := CreateInputQueryPage(PaginaAdmin.ID,
     'Intercambio con Odoo', 'Servidor Odoo al que se envían los lotes XML.',
     'GenteFit deja los lotes en ' + ExpandConstant('{commonappdata}\{#NombreApp}\intercambio') +
-    ' y el módulo de Odoo gentefit_intercambio (se copia en ' + ExpandConstant('{app}\odoo_addons') + ') los carga. ' +
+    ' y el módulo de Odoo gentefit_intercambio (se copia en la carpeta odoo_addons de la instalación) los carga. ' +
     'Puedes dejar los valores propuestos y cambiarlos más tarde ' +
     'en GenteFit (Administración > Odoo). La contraseña de Odoo no se pide aquí.');
   PaginaOdoo.Add('Dirección del servidor Odoo:', False);
